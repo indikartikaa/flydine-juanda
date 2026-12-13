@@ -25,6 +25,13 @@ class AugDecDummySeeder extends Seeder
 
         $this->command?->info('Membersihkan data dummy lama...');
         DummyOrderSeeder::clean();
+        $oldIds = DB::table('orders')->where('order_code', 'like', 'ORD-FD26%')->pluck('id');
+        if ($oldIds->isNotEmpty()) {
+            DB::table('complaints')->whereIn('order_id', $oldIds)->delete();
+            DB::table('order_items')->whereIn('order_id', $oldIds)->delete();
+            DB::table('orders')->whereIn('id', $oldIds)->delete();
+        }
+        DB::table('complaints')->where('complaint_code', 'like', 'CMP-FD%')->delete();
         DB::table('daily_tenant_summaries')->truncate();
 
         // 1. Siapkan 30 customer uji (prefix 089999 agar mudah dibersihkan)
@@ -170,7 +177,7 @@ class AugDecDummySeeder extends Seeder
                         ];
                     }
 
-                    $orderCode = sprintf('DUMMY-ORD-%04d', $orderIndex++);
+                    $orderCode = sprintf('ORD-FD26%04d', $orderIndex++);
                     $orderId = DB::table('orders')->insertGetId([
                         'order_code' => $orderCode,
                         'tenant_id' => $tenant->id,
@@ -240,7 +247,7 @@ class AugDecDummySeeder extends Seeder
                 : null;
 
             DB::table('complaints')->insert([
-                'complaint_code' => sprintf('DUMMY-CMP-%03d', $i + 1),
+                'complaint_code' => sprintf('CMP-FD%03d', $i + 1),
                 'order_id' => $ref['order_id'] ?? null,
                 'reporter_name' => $ref['customer_name'] ?? 'Pelanggan Juanda',
                 'reporter_contact' => $ref['phone_number'] ?? '081234567890',
