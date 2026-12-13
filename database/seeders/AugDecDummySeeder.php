@@ -24,7 +24,7 @@ class AugDecDummySeeder extends Seeder
             return;
         }
 
-        $this->command?->info('Membersihkan data dummy lama...');
+        $this->command?->info('Membersihkan data dummy lama & mereset ID mulai dari 1...');
         $oldIds = DB::table('orders')->where('order_code', 'like', 'ORD-FD26%')->pluck('id');
         if ($oldIds->isNotEmpty()) {
             DB::table('complaints')->whereIn('order_id', $oldIds)->delete();
@@ -35,6 +35,46 @@ class AugDecDummySeeder extends Seeder
         DB::table('activity_logs')->where('ip_address', '103.24.18.10')->delete();
         DummyOrderSeeder::clean();
         DB::table('daily_tenant_summaries')->truncate();
+
+        // Simpan data non-dummy (asli) lalu reset AUTO_INCREMENT tabel transaksi agar ID mulai dari 1
+        $realOrders = DB::table('orders')->orderBy('id')->get();
+        $realOrderItems = DB::table('order_items')->orderBy('id')->get()->groupBy('order_id');
+        $realCustomers = DB::table('customers')->where('phone_number', 'not like', '089999%')->orderBy('id')->get()->keyBy('id');
+
+        if (DB::getDriverName() === 'mysql') {
+            DB::statement('SET FOREIGN_KEY_CHECKS=0');
+            DB::table('complaints')->truncate();
+            DB::table('order_items')->truncate();
+            DB::table('orders')->truncate();
+            DB::table('customers')->truncate();
+            DB::table('activity_logs')->truncate();
+            DB::statement('SET FOREIGN_KEY_CHECKS=1');
+
+            $customerIdMap = [];
+            foreach ($realCustomers as $rc) {
+                $rcArr = (array) $rc;
+                $oldCid = $rcArr['id'];
+                unset($rcArr['id']);
+                $customerIdMap[$oldCid] = DB::table('customers')->insertGetId($rcArr);
+            }
+
+            foreach ($realOrders as $ro) {
+                $roArr = (array) $ro;
+                $oldOid = $roArr['id'];
+                unset($roArr['id']);
+                if (isset($roArr['customer_id'], $customerIdMap[$roArr['customer_id']])) {
+                    $roArr['customer_id'] = $customerIdMap[$roArr['customer_id']];
+                }
+                $newOid = DB::table('orders')->insertGetId($roArr);
+
+                foreach ($realOrderItems->get($oldOid, collect()) as $roi) {
+                    $roiArr = (array) $roi;
+                    unset($roiArr['id']);
+                    $roiArr['order_id'] = $newOid;
+                    DB::table('order_items')->insert($roiArr);
+                }
+            }
+        }
 
         // 1. Siapkan 100 profil customer uji (prefix 089999) untuk segmentasi pelanggan yang seimbang
         $firstNames = [
