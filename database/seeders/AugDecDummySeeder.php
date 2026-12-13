@@ -32,6 +32,7 @@ class AugDecDummySeeder extends Seeder
             DB::table('orders')->whereIn('id', $oldIds)->delete();
         }
         DB::table('complaints')->where('complaint_code', 'like', 'CMP-FD%')->delete();
+        DB::table('activity_logs')->where('ip_address', '103.24.18.10')->delete();
         DB::table('daily_tenant_summaries')->truncate();
 
         // 1. Siapkan 30 customer uji (prefix 089999 agar mudah dibersihkan)
@@ -261,7 +262,156 @@ class AugDecDummySeeder extends Seeder
             ]);
         }
 
-        // 4. Sinkronkan statistik customer
+        // 4. Data Fraud Monitoring (4 Customer Terblokir + Log Audit Fraud)
+        $blockedProfiles = [
+            [
+                'idx' => 26,
+                'reason' => 'Otomatis diblokir: 5 kali pembatalan pesanan dalam 24 jam terakhir',
+                'days_ago' => 1,
+                'cancels' => 5,
+            ],
+            [
+                'idx' => 27,
+                'reason' => 'Otomatis diblokir: Indikasi spam pesanan tanpa pembayaran berulang',
+                'days_ago' => 2,
+                'cancels' => 6,
+            ],
+            [
+                'idx' => 28,
+                'reason' => 'Otomatis diblokir: Melampaui batas pembatalan harian (high cancel rate)',
+                'days_ago' => 4,
+                'cancels' => 3,
+            ],
+            [
+                'idx' => 29,
+                'reason' => 'Diblokir sementara: Percobaan hoarder stok pesanan belum dibayar',
+                'days_ago' => 10,
+                'cancels' => 2,
+            ],
+        ];
+
+        $sampleTenant = $tenants->first();
+        $fraudLogEntries = [];
+
+        foreach ($blockedProfiles as $bp) {
+            $phone = sprintf('089999000%02d', $bp['idx'] + 1);
+            $cust = DB::table('customers')->where('phone_number', $phone)->first();
+            if (!$cust) {
+                continue;
+            }
+
+            $blockedAt = Carbon::parse('2026-12-13 14:00:00', 'Asia/Jakarta')->subDays($bp['days_ago']);
+            DB::table('customers')->where('id', $cust->id)->update([
+                'is_blocked' => true,
+                'blocked_reason' => $bp['reason'],
+                'blocked_at' => $blockedAt,
+                'updated_at' => $blockedAt,
+            ]);
+
+            // Buat riwayat pesanan dibatalkan untuk customer ini
+            for ($c = 0; $c < $bp['cancels']; $c++) {
+                $cancelTime = (clone $blockedAt)->subMinutes(($bp['cancels'] - $c) * 18);
+                $cancelCode = sprintf('ORD-FD26%04d', $orderIndex++);
+                $prod = $sampleTenant->products->first();
+                $price = $prod ? (float) $prod->price : 35000;
+
+                $cOrderId = DB::table('orders')->insertGetId([
+                    'order_code' => $cancelCode,
+                    'tenant_id' => $sampleTenant->id,
+                    'customer_id' => $cust->id,
+                    'customer_name' => $cust->name,
+                    'flight_number' => 'JT-690',
+                    'gate' => 'Gate 4',
+                    'boarding_time' => (clone $cancelTime)->addMinutes(60),
+                    'status' => 'dibatalkan',
+                    'is_paid' => false,
+                    'payment_method' => 'qris',
+                    'pickup_method' => 'ambil_sendiri',
+                    'auto_cancel_at' => (clone $cancelTime)->addMinutes(15),
+                    'total_amount' => $price,
+                    'ordered_at' => $cancelTime,
+                    'created_at' => $cancelTime,
+                    'updated_at' => $cancelTime,
+                ]);
+
+                if ($prod) {
+                    DB::table('order_items')->insert([
+                        'order_id' => $cOrderId,
+                        'product_id' => $prod->id,
+                        'product_name_snapshot' => $prod->name,
+                        'quantity' => 1,
+                        'unit_price' => $price,
+                        'subtotal' => $price,
+                        'created_at' => $cancelTime,
+                    ]);
+                }
+            }
+
+            $fraudLogEntries[] = [
+                'user_id' => null,
+                'role' => 'customer',
+                'action' => 'CUSTOMER_BLOCKED',
+                'table_name' => 'customers',
+                'record_id' => $cust->id,
+                'description' => "Pelanggan {$cust->name} ({$cust->phone_number}) diblokir otomatis: {$bp['reason']}",
+                'ip_address' => '103.24.18.10',
+                'user_agent' => 'Mozilla/5.0 (Linux; Android 13) Mobile Safari/537.36',
+                'created_at' => $blockedAt,
+                'updated_at' => $blockedAt,
+            ];
+        }
+
+        // Tambah beberapa log audit fraud tambahan (pembatalan, batas pesanan aktif, dan unblock oleh admin)
+        $extraLogs = [
+            [
+                'user_id' => null,
+                'role' => 'customer',
+                'action' => 'ACTIVE_ORDER_LIMIT_REACHED',
+                'table_name' => 'orders',
+                'record_id' => null,
+                'description' => 'Pelanggan dengan nomor 08999900028 mencoba membuat pesanan baru saat masih memiliki 3 pesanan belum dibayar.',
+                'time' => Carbon::parse('2026-12-12 15:10:00', 'Asia/Jakarta'),
+            ],
+            [
+                'user_id' => null,
+                'role' => 'customer',
+                'action' => 'ORDER_CANCELLED',
+                'table_name' => 'orders',
+                'record_id' => null,
+                'description' => 'Pembatalan berulang terdeteksi pada nomor 08999900027 (pembatalan ke-5 dalam 24 jam).',
+                'time' => Carbon::parse('2026-12-12 13:45:00', 'Asia/Jakarta'),
+            ],
+            [
+                'user_id' => $adminOpsUser?->id,
+                'role' => 'admin_ops',
+                'action' => 'CUSTOMER_UNBLOCKED',
+                'table_name' => 'customers',
+                'record_id' => null,
+                'description' => 'Admin membuka blokir pelanggan Aris Munandar (08999900027) setelah verifikasi di konter informasi.',
+                'time' => Carbon::parse('2026-12-10 10:20:00', 'Asia/Jakarta'),
+            ],
+        ];
+
+        foreach ($extraLogs as $el) {
+            $fraudLogEntries[] = [
+                'user_id' => $el['user_id'],
+                'role' => $el['role'],
+                'action' => $el['action'],
+                'table_name' => $el['table_name'],
+                'record_id' => $el['record_id'],
+                'description' => $el['description'],
+                'ip_address' => '103.24.18.10',
+                'user_agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0',
+                'created_at' => $el['time'],
+                'updated_at' => $el['time'],
+            ];
+        }
+
+        if (!empty($fraudLogEntries)) {
+            DB::table('activity_logs')->insert($fraudLogEntries);
+        }
+
+        // 5. Sinkronkan statistik customer
         DummyOrderSeeder::syncCustomerOrderStats();
 
         // 5. Jalankan ETL harian untuk Agustus - Desember 2026
