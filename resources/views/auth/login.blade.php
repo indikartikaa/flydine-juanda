@@ -64,29 +64,30 @@
     {{-- ==========================================
          KANAN: AREA FORM (41%)
          ========================================== --}}
-    <section class="w-full lg:w-[41%] min-h-screen flex items-center justify-center p-6 relative z-10 lg:bg-[#f8fafc]">
+    <section class="w-full lg:w-[41%] min-h-screen flex flex-col items-center p-5 sm:p-8 relative z-10 lg:bg-[#f8fafc]">
 
-        <!-- Tombol Kembali ke Halaman Utama -->
-        <a href="{{ route('customer.menu') }}" 
-           class="absolute top-4 left-4 sm:top-8 sm:left-8 flex items-center gap-2 px-3.5 py-1.5 rounded-lg shadow-sm hover:shadow transition-all z-20 font-bold text-xs group"
-           style="background-color: #ffffff !important; color: #005ea2 !important; border: 1px solid #cbd5e1 !important;"
-           title="Kembali ke Halaman Utama">
-            <svg class="w-4 h-4 transform group-hover:-translate-x-1 transition-transform" style="color: #005ea2 !important;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
-            </svg>
-            <span data-i18n="backToHome" style="color: #005ea2 !important;">Halaman Utama</span>
-        </a>
+        <!-- Top Bar: Tombol Kembali & Pemilih Bahasa -->
+        <div class="w-full flex items-center justify-between gap-4 mb-8 relative z-20 shrink-0">
+            <a href="{{ route('customer.menu') }}" 
+               class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl shadow-sm hover:shadow transition-all font-bold text-xs group"
+               style="background-color: #ffffff !important; color: #005ea2 !important; border: 1px solid #cbd5e1 !important;"
+               title="Kembali ke Halaman Utama">
+                <svg class="w-4 h-4 transform group-hover:-translate-x-1 transition-transform" style="color: #005ea2 !important;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
+                </svg>
+                <span data-i18n="backToHome" style="color: #005ea2 !important;">Halaman Utama</span>
+            </a>
 
-        <!-- Tombol Bahasa (Responsif: Turun sedikit di mobile agar tidak tertutup logo) -->
-        <div class="absolute top-4 right-4 sm:top-8 sm:right-8 flex bg-white/30 backdrop-blur-md p-1 rounded-lg border border-white/40 shadow-sm z-20">
-            <button id="btn-id" type="button" onclick="setLanguage('id')" class="px-3 py-1.5 rounded-md text-xs font-bold bg-white text-[#005ea2] shadow-sm transition-all">ID</button>
-            <button id="btn-en" type="button" onclick="setLanguage('en')" class="px-3 py-1.5 rounded-md text-xs font-bold text-slate-600 hover:text-slate-900 transition-all">EN</button>
+            <div class="flex bg-white/40 lg:bg-slate-100 backdrop-blur-md p-1 rounded-xl border border-slate-200/80 shadow-sm">
+                <button id="btn-id" type="button" onclick="setLanguage('id')" class="px-3 py-1.5 rounded-md text-xs font-bold bg-white text-[#005ea2] shadow-sm transition-all">ID</button>
+                <button id="btn-en" type="button" onclick="setLanguage('en')" class="px-3 py-1.5 rounded-md text-xs font-bold text-slate-600 hover:text-slate-900 transition-all">EN</button>
+            </div>
         </div>
 
-        <div class="w-full max-w-[420px] flex flex-col items-center mt-16 sm:mt-6">
+        <div class="w-full max-w-[420px] flex flex-col items-center my-auto">
 
             {{-- 1. LOGO AREA: Responsif --}}
-            <div class="flex items-center gap-5 sm:gap-8 bg-white border border-slate-200/80 rounded-2xl px-6 sm:px-8 py-3 sm:py-3.5 shadow-md shadow-slate-200/50 mb-7 relative z-10 scale-90 sm:scale-100">
+            <div class="flex items-center gap-5 sm:gap-8 bg-white border border-slate-200/80 rounded-2xl px-6 sm:px-8 py-3 sm:py-3.5 shadow-md shadow-slate-200/50 mb-5 relative z-10 scale-90 sm:scale-100">
                 <img src="{{ asset('images/angkasa-pura.png') }}" alt="Angkasa Pura" class="h-9 sm:h-14 w-auto object-contain transform scale-[1.15] sm:scale-[1.35] origin-center transition-transform">
                 <!-- Garis Pemisah (Divider) -->
                 <div class="w-px h-9 sm:h-11 bg-slate-300 rounded-full"></div>
@@ -191,7 +192,7 @@
             </div>
 
             <!-- Footer Small -->
-            <div class="text-center mt-10">
+            <div class="text-center mt-6">
                 <p class="text-xs font-semibold text-slate-400">
                     &copy; {{ date('Y') }} FlyDine PT Angkasa Pura Indonesia.
                 </p>
