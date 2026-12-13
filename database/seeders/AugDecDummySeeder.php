@@ -24,7 +24,6 @@ class AugDecDummySeeder extends Seeder
         }
 
         $this->command?->info('Membersihkan data dummy lama...');
-        DummyOrderSeeder::clean();
         $oldIds = DB::table('orders')->where('order_code', 'like', 'ORD-FD26%')->pluck('id');
         if ($oldIds->isNotEmpty()) {
             DB::table('complaints')->whereIn('order_id', $oldIds)->delete();
@@ -33,6 +32,7 @@ class AugDecDummySeeder extends Seeder
         }
         DB::table('complaints')->where('complaint_code', 'like', 'CMP-FD%')->delete();
         DB::table('activity_logs')->where('ip_address', '103.24.18.10')->delete();
+        DummyOrderSeeder::clean();
         DB::table('daily_tenant_summaries')->truncate();
 
         // 1. Siapkan 30 customer uji (prefix 089999 agar mudah dibersihkan)
