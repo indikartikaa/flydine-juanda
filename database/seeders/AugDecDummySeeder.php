@@ -13,8 +13,9 @@ use Illuminate\Support\Facades\DB;
 class AugDecDummySeeder extends Seeder
 {
     /**
-     * Seed realistic dummy orders across all active tenants from 2026-08-01 to 2026-12-13
-     * and populate daily_tenant_summaries via ETL.
+     * Seed ~400 realistic dummy orders across all active tenants (Aug-Dec 2026),
+     * balanced Customer Segmentation (New, Regular, Frequent), Fraud Monitoring data,
+     * Complaints, and daily_tenant_summaries via ETL.
      */
     public function run(): void
     {
@@ -35,20 +36,26 @@ class AugDecDummySeeder extends Seeder
         DummyOrderSeeder::clean();
         DB::table('daily_tenant_summaries')->truncate();
 
-        // 1. Siapkan 30 customer uji (prefix 089999 agar mudah dibersihkan)
-        $testCustomerNames = [
-            'Aditya Pratama', 'Bima Sakti', 'Citra Lestari', 'Dedi Kurniawan', 'Eka Putri',
-            'Fajar Ramadhan', 'Gita Permata', 'Hadi Wijaya', 'Indah Kusuma', 'Joko Susilo',
-            'Kartika Sari', 'Lukman Hakim', 'Maya Anggraini', 'Nanda Saputra', 'Olivia Tan',
-            'Panji Wibowo', 'Qori Amelia', 'Rian Hidayat', 'Siti Rahma', 'Taufik Ismail',
-            'Utami Dewi', 'Vicky Prasetyo', 'Wahyu Setiawan', 'Xavier Putra', 'Yuliana Nur',
-            'Zainal Abidin', 'Aris Munandar', 'Bela Safitri', 'Cahyo Utomo', 'Dian Anggraini',
+        // 1. Siapkan 100 profil customer uji (prefix 089999) untuk segmentasi pelanggan yang seimbang
+        $firstNames = [
+            'Aditya', 'Bima', 'Citra', 'Dedi', 'Eka', 'Fajar', 'Gita', 'Hadi', 'Indah', 'Joko',
+            'Kartika', 'Lukman', 'Maya', 'Nanda', 'Olivia', 'Panji', 'Qori', 'Rian', 'Siti', 'Taufik',
+            'Utami', 'Vicky', 'Wahyu', 'Xavier', 'Yuliana', 'Zainal', 'Aris', 'Bela', 'Cahyo', 'Dian',
+            'bagas', 'Clara', 'Dimas', 'Elsa', 'Farhan', 'Galih', 'Hana', 'Ilham', 'Jihan', 'Kevin',
+            'Laila', 'Mega', 'Nadia', 'Oka', 'Putri', 'Rama', 'Salsa', 'Tari', 'Umar', 'Vera',
+        ];
+        $lastNames = [
+            'Pratama', 'Sakti', 'Lestari', 'Kurniawan', 'Putri', 'Ramadhan', 'Permata', 'Wijaya', 'Kusuma', 'Susilo',
+            'Sari', 'Hakim', 'Anggraini', 'Saputra', 'Tan', 'Wibowo', 'Amelia', 'Hidayat', 'Rahma', 'Ismail',
         ];
 
-        foreach ($testCustomerNames as $idx => $name) {
-            DB::table('customers')->insert([
+        $customerIds = [];
+        for ($i = 0; $i < 100; $i++) {
+            $name = ucfirst($firstNames[$i % count($firstNames)]) . ' ' . $lastNames[($i * 3 + intdiv($i, 10)) % count($lastNames)];
+            $phone = sprintf('089999%05d', $i + 1);
+            $customerIds[] = DB::table('customers')->insertGetId([
                 'name' => $name,
-                'phone_number' => sprintf('089999000%02d', $idx + 1),
+                'phone_number' => $phone,
                 'first_order_at' => Carbon::parse('2026-08-01 07:00:00'),
                 'last_order_at' => Carbon::parse('2026-12-13 18:00:00'),
                 'total_orders' => 0,
@@ -57,8 +64,6 @@ class AugDecDummySeeder extends Seeder
                 'updated_at' => now(),
             ]);
         }
-
-        $allCustomerIds = DB::table('customers')->pluck('id')->all();
 
         // 2. Ambil semua tenant aktif yang memiliki produk tersedia
         $tenants = Tenant::where('is_active', true)
@@ -77,7 +82,6 @@ class AugDecDummySeeder extends Seeder
         $flights = ['GA-312', 'GA-320', 'JT-690', 'JT-714', 'QG-445', 'QG-882', 'ID-721', 'SJ-182', 'QZ-804', 'IU-512'];
         $gates = ['Gate 1', 'Gate 2', 'Gate 3', 'Gate 4', 'Gate 5', 'Gate 6', 'Gate 7', 'Gate 8', 'Gate 9', 'Gate 10', 'Gate 11', 'Gate 12'];
 
-        // 5 bulan: Agustus - Desember 2026
         $monthRanges = [
             ['2026-08-01', '2026-08-31'],
             ['2026-09-01', '2026-09-30'],
@@ -86,143 +90,171 @@ class AugDecDummySeeder extends Seeder
             ['2026-12-01', '2026-12-13'],
         ];
 
-        $busyTenantIds = [1, 2, 8, 23]; // A&W, Starbucks, Solaria, Marugame Udon (jika ada)
+        $busyTenantIds = [1, 2, 8, 23];
+
+        // Hitung rencana slot order agar total ~390 regular orders + 16 fraud orders = ~406 orders
+        $orderSlots = [];
+        foreach ($tenants as $tenant) {
+            $isBusy = in_array($tenant->id, $busyTenantIds, true);
+            foreach ($monthRanges as $mIdx => [$mStart, $mEnd]) {
+                $count = $isBusy ? 2 : 1; // 69*5 + 4*10 = 385 orders
+                for ($k = 0; $k < $count; $k++) {
+                    $orderSlots[] = [
+                        'tenant' => $tenant,
+                        'mIdx' => $mIdx,
+                        'mStart' => $mStart,
+                        'mEnd' => $mEnd,
+                    ];
+                }
+            }
+        }
+
+        // Bangun pool customer untuk Segmentasi Pelanggan:
+        // - 40 New Customers (1 order) = 40 slot
+        // - 40 Regular Customers (2-5 orders) = ~135 slot
+        // - 16 Frequent Customers non-blocked (>5 orders) = sisa slot (~210 slot)
+        // (+ 4 Blocked Customers di bagian Fraud Monitoring akan dapat 6+ order dibatalkan -> masuk Frequent)
+        $customerOrderPool = [];
+        for ($i = 0; $i < 40; $i++) {
+            $customerOrderPool[] = $customerIds[$i];
+        }
+        for ($i = 40; $i < 80; $i++) {
+            $repeats = ($i % 3) + 2; // 2, 3, atau 4 order
+            for ($r = 0; $r < $repeats; $r++) {
+                $customerOrderPool[] = $customerIds[$i];
+            }
+        }
+        $frequentPoolIds = array_slice($customerIds, 80, 16);
+        while (count($customerOrderPool) < count($orderSlots)) {
+            $customerOrderPool[] = $frequentPoolIds[count($customerOrderPool) % count($frequentPoolIds)];
+        }
+        $customerOrderPool = array_slice($customerOrderPool, 0, count($orderSlots));
+        shuffle($customerOrderPool);
+
         $orderIndex = 1;
         $selesaiOrders = [];
 
-        $this->command?->info("Membuat pesanan dummy Agt-Des 2026 untuk {$tenants->count()} tenant...");
+        $this->command?->info(sprintf('Membuat %d pesanan reguler Agt-Des 2026 untuk %d tenant...', count($orderSlots), $tenants->count()));
 
-        foreach ($tenants as $tenant) {
-            $isBusy = in_array($tenant->id, $busyTenantIds, true);
+        foreach ($orderSlots as $slotIdx => $slot) {
+            $tenant = $slot['tenant'];
+            $startTs = Carbon::parse($slot['mStart'], 'Asia/Jakarta')->startOfDay()->timestamp;
+            $endTs = Carbon::parse($slot['mEnd'], 'Asia/Jakarta')->endOfDay()->timestamp;
+            $dateStr = Carbon::createFromTimestamp(rand($startTs, $endTs), 'Asia/Jakarta')->format('Y-m-d');
 
-            // Setiap tenant mendapat minimal 2-3 pesanan per bulan (10-18 pesanan per tenant; tenant ramai lebih banyak)
-            foreach ($monthRanges as $mIdx => [$mStart, $mEnd]) {
-                $ordersInMonth = $isBusy ? rand(4, 6) : rand(2, 3);
-                $startTs = Carbon::parse($mStart, 'Asia/Jakarta')->startOfDay()->timestamp;
-                $endTs = Carbon::parse($mEnd, 'Asia/Jakarta')->endOfDay()->timestamp;
+            $hourRand = rand(1, 100);
+            if ($hourRand <= 40) {
+                $hour = rand(11, 13);
+            } elseif ($hourRand <= 70) {
+                $hour = rand(6, 10);
+            } elseif ($hourRand <= 92) {
+                $hour = rand(14, 19);
+            } else {
+                $hour = rand(20, 22);
+            }
+            $orderedAt = Carbon::parse($dateStr, 'Asia/Jakarta')->setTime($hour, rand(0, 59), rand(0, 59));
+            if ($orderedAt->gt(Carbon::parse('2026-12-13 18:15:00', 'Asia/Jakarta'))) {
+                $orderedAt = Carbon::parse('2026-12-13', 'Asia/Jakarta')->setTime(rand(6, 17), rand(0, 59), rand(0, 59));
+            }
 
-                for ($k = 0; $k < $ordersInMonth; $k++) {
-                    $dayTs = rand($startTs, $endTs);
-                    $dateStr = Carbon::createFromTimestamp($dayTs, 'Asia/Jakarta')->format('Y-m-d');
+            $isRecent = ($slot['mIdx'] === 4 && $orderedAt->day >= 12);
+            if ($isRecent && rand(1, 100) <= 45) {
+                $statusPool = ['menunggu', 'diproses', 'siap'];
+                $status = $statusPool[array_rand($statusPool)];
+            } else {
+                $status = (rand(1, 100) <= 92) ? 'selesai' : 'dibatalkan';
+            }
 
-                    // Tentukan jam realistis
-                    $hourRand = rand(1, 100);
-                    if ($hourRand <= 40) {
-                        $hour = rand(11, 13);
-                    } elseif ($hourRand <= 70) {
-                        $hour = rand(6, 10);
-                    } elseif ($hourRand <= 92) {
-                        $hour = rand(14, 19);
-                    } else {
-                        $hour = rand(20, 22);
-                    }
-                    $orderedAt = Carbon::parse($dateStr, 'Asia/Jakarta')->setTime($hour, rand(0, 59), rand(0, 59));
-                    if ($orderedAt->gt(Carbon::parse('2026-12-13 18:15:00', 'Asia/Jakarta'))) {
-                        $orderedAt = Carbon::parse('2026-12-13', 'Asia/Jakarta')->setTime(rand(6, 17), rand(0, 59), rand(0, 59));
-                    }
+            $customerId = $customerOrderPool[$slotIdx];
+            $customer = DB::table('customers')->find($customerId);
+            $customerName = $customer->name ?? 'Penumpang Juanda';
 
-                    // Untuk Desember tanggal 12-13, sisipkan sedikit status aktif agar dashboard tenant hidup
-                    $isRecent = ($mIdx === 4 && $orderedAt->day >= 12);
-                    if ($isRecent && rand(1, 100) <= 45) {
-                        $statusPool = ['menunggu', 'diproses', 'siap'];
-                        $status = $statusPool[array_rand($statusPool)];
-                    } else {
-                        $status = (rand(1, 100) <= 90) ? 'selesai' : 'dibatalkan';
-                    }
+            $isPassenger = (rand(1, 100) <= 72);
+            $flightNumber = $isPassenger ? $flights[array_rand($flights)] : null;
+            $gate = $isPassenger ? $gates[array_rand($gates)] : null;
+            $boardingTime = $isPassenger ? (clone $orderedAt)->addMinutes(rand(50, 120)) : null;
+            $autoCancelAt = (clone $orderedAt)->addMinutes(15);
 
-                    $customerId = $allCustomerIds[array_rand($allCustomerIds)];
-                    $customer = DB::table('customers')->find($customerId);
-                    $customerName = $customer->name ?? 'Penumpang Juanda';
+            $isDelivery = (rand(1, 100) <= 38 && $deliveryLocations->isNotEmpty());
+            $pickupMethod = $isDelivery ? 'diantar' : 'ambil_sendiri';
+            $deliveryLocationId = $isDelivery ? $deliveryLocations->random()->id : null;
+            $deliveryFee = $isDelivery ? (float) ($tenant->delivery_fee ?? 10000) : 0.0;
 
-                    $isPassenger = (rand(1, 100) <= 72);
-                    $flightNumber = $isPassenger ? $flights[array_rand($flights)] : null;
-                    $gate = $isPassenger ? $gates[array_rand($gates)] : null;
-                    $boardingTime = $isPassenger ? (clone $orderedAt)->addMinutes(rand(50, 120)) : null;
-                    $autoCancelAt = (clone $orderedAt)->addMinutes(15);
-
-                    $isDelivery = (rand(1, 100) <= 38 && $deliveryLocations->isNotEmpty());
-                    $pickupMethod = $isDelivery ? 'diantar' : 'ambil_sendiri';
-                    $deliveryLocationId = $isDelivery ? $deliveryLocations->random()->id : null;
-                    $deliveryFee = $isDelivery ? (float) ($tenant->delivery_fee ?? 10000) : 0.0;
-
-                    $readyAt = null;
-                    $completedAt = null;
-                    if (in_array($status, ['siap', 'selesai'], true)) {
-                        $slaMinutes = (rand(1, 100) <= 82) ? rand(6, 15) : rand(16, 22);
-                        $readyAt = (clone $orderedAt)->addMinutes($slaMinutes);
-                        if ($status === 'selesai') {
-                            $completedAt = (clone $readyAt)->addMinutes(rand(2, 10));
-                        }
-                    }
-
-                    $isPaid = ($status !== 'dibatalkan');
-                    $paymentMethod = $isPaid ? (rand(1, 100) <= 75 ? 'qris' : 'transfer_bca') : 'qris';
-
-                    // Pilih 1-3 produk milik tenant
-                    $products = $tenant->products;
-                    $pickCount = min($products->count(), rand(1, 3));
-                    $pickedProducts = $products->random($pickCount);
-
-                    $itemsSubtotal = 0;
-                    $itemsToInsert = [];
-                    foreach ($pickedProducts as $prod) {
-                        $qty = rand(1, 2);
-                        $sub = (float) $prod->price * $qty;
-                        $itemsSubtotal += $sub;
-                        $itemsToInsert[] = [
-                            'product_id' => $prod->id,
-                            'product_name_snapshot' => $prod->name,
-                            'quantity' => $qty,
-                            'unit_price' => (float) $prod->price,
-                            'subtotal' => $sub,
-                        ];
-                    }
-
-                    $orderCode = sprintf('ORD-FD26%04d', $orderIndex++);
-                    $orderId = DB::table('orders')->insertGetId([
-                        'order_code' => $orderCode,
-                        'tenant_id' => $tenant->id,
-                        'customer_id' => $customerId,
-                        'customer_name' => $customerName,
-                        'flight_number' => $flightNumber,
-                        'gate' => $gate,
-                        'boarding_time' => $boardingTime,
-                        'status' => $status,
-                        'is_paid' => $isPaid,
-                        'payment_method' => $paymentMethod,
-                        'pickup_method' => $pickupMethod,
-                        'delivery_location_id' => $deliveryLocationId,
-                        'delivery_fee' => $isDelivery ? $deliveryFee : null,
-                        'auto_cancel_at' => $autoCancelAt,
-                        'total_amount' => $itemsSubtotal + $deliveryFee,
-                        'ordered_at' => $orderedAt,
-                        'ready_at' => $readyAt,
-                        'completed_at' => $completedAt,
-                        'created_at' => $orderedAt,
-                        'updated_at' => $completedAt ?? $readyAt ?? $orderedAt,
-                    ]);
-
-                    foreach ($itemsToInsert as $item) {
-                        DB::table('order_items')->insert([
-                            'order_id' => $orderId,
-                            'product_id' => $item['product_id'],
-                            'product_name_snapshot' => $item['product_name_snapshot'],
-                            'quantity' => $item['quantity'],
-                            'unit_price' => $item['unit_price'],
-                            'subtotal' => $item['subtotal'],
-                            'created_at' => $orderedAt,
-                        ]);
-                    }
-
-                    if ($status === 'selesai' && count($selesaiOrders) < 12) {
-                        $selesaiOrders[] = [
-                            'order_id' => $orderId,
-                            'customer_name' => $customerName,
-                            'phone_number' => $customer->phone_number ?? '081234567890',
-                            'ordered_at' => $orderedAt,
-                        ];
-                    }
+            $readyAt = null;
+            $completedAt = null;
+            if (in_array($status, ['siap', 'selesai'], true)) {
+                $slaMinutes = (rand(1, 100) <= 82) ? rand(6, 15) : rand(16, 22);
+                $readyAt = (clone $orderedAt)->addMinutes($slaMinutes);
+                if ($status === 'selesai') {
+                    $completedAt = (clone $readyAt)->addMinutes(rand(2, 10));
                 }
+            }
+
+            $isPaid = ($status !== 'dibatalkan');
+            $paymentMethod = $isPaid ? (rand(1, 100) <= 75 ? 'qris' : 'transfer_bca') : 'qris';
+
+            $products = $tenant->products;
+            $pickCount = min($products->count(), rand(1, 3));
+            $pickedProducts = $products->random($pickCount);
+
+            $itemsSubtotal = 0;
+            $itemsToInsert = [];
+            foreach ($pickedProducts as $prod) {
+                $qty = rand(1, 2);
+                $sub = (float) $prod->price * $qty;
+                $itemsSubtotal += $sub;
+                $itemsToInsert[] = [
+                    'product_id' => $prod->id,
+                    'product_name_snapshot' => $prod->name,
+                    'quantity' => $qty,
+                    'unit_price' => (float) $prod->price,
+                    'subtotal' => $sub,
+                ];
+            }
+
+            $orderCode = sprintf('ORD-FD26%04d', $orderIndex++);
+            $orderId = DB::table('orders')->insertGetId([
+                'order_code' => $orderCode,
+                'tenant_id' => $tenant->id,
+                'customer_id' => $customerId,
+                'customer_name' => $customerName,
+                'flight_number' => $flightNumber,
+                'gate' => $gate,
+                'boarding_time' => $boardingTime,
+                'status' => $status,
+                'is_paid' => $isPaid,
+                'payment_method' => $paymentMethod,
+                'pickup_method' => $pickupMethod,
+                'delivery_location_id' => $deliveryLocationId,
+                'delivery_fee' => $isDelivery ? $deliveryFee : null,
+                'auto_cancel_at' => $autoCancelAt,
+                'total_amount' => $itemsSubtotal + $deliveryFee,
+                'ordered_at' => $orderedAt,
+                'ready_at' => $readyAt,
+                'completed_at' => $completedAt,
+                'created_at' => $orderedAt,
+                'updated_at' => $completedAt ?? $readyAt ?? $orderedAt,
+            ]);
+
+            foreach ($itemsToInsert as $item) {
+                DB::table('order_items')->insert([
+                    'order_id' => $orderId,
+                    'product_id' => $item['product_id'],
+                    'product_name_snapshot' => $item['product_name_snapshot'],
+                    'quantity' => $item['quantity'],
+                    'unit_price' => $item['unit_price'],
+                    'subtotal' => $item['subtotal'],
+                    'created_at' => $orderedAt,
+                ]);
+            }
+
+            if ($status === 'selesai' && count($selesaiOrders) < 12) {
+                $selesaiOrders[] = [
+                    'order_id' => $orderId,
+                    'customer_name' => $customerName,
+                    'phone_number' => $customer->phone_number ?? '081234567890',
+                    'ordered_at' => $orderedAt,
+                ];
             }
         }
 
@@ -262,28 +294,28 @@ class AugDecDummySeeder extends Seeder
             ]);
         }
 
-        // 4. Data Fraud Monitoring (4 Customer Terblokir + Log Audit Fraud)
+        // 4. Data Fraud Monitoring (4 Customer Terblokir dari index 96..99 + Log Audit Fraud)
         $blockedProfiles = [
             [
-                'idx' => 26,
+                'idx' => 96,
                 'reason' => 'Otomatis diblokir: 5 kali pembatalan pesanan dalam 24 jam terakhir',
                 'days_ago' => 1,
                 'cancels' => 5,
             ],
             [
-                'idx' => 27,
+                'idx' => 97,
                 'reason' => 'Otomatis diblokir: Indikasi spam pesanan tanpa pembayaran berulang',
                 'days_ago' => 2,
                 'cancels' => 6,
             ],
             [
-                'idx' => 28,
+                'idx' => 98,
                 'reason' => 'Otomatis diblokir: Melampaui batas pembatalan harian (high cancel rate)',
                 'days_ago' => 4,
                 'cancels' => 3,
             ],
             [
-                'idx' => 29,
+                'idx' => 99,
                 'reason' => 'Diblokir sementara: Percobaan hoarder stok pesanan belum dibayar',
                 'days_ago' => 10,
                 'cancels' => 2,
@@ -294,8 +326,8 @@ class AugDecDummySeeder extends Seeder
         $fraudLogEntries = [];
 
         foreach ($blockedProfiles as $bp) {
-            $phone = sprintf('089999000%02d', $bp['idx'] + 1);
-            $cust = DB::table('customers')->where('phone_number', $phone)->first();
+            $custId = $customerIds[$bp['idx']] ?? null;
+            $cust = $custId ? DB::table('customers')->find($custId) : null;
             if (!$cust) {
                 continue;
             }
@@ -308,7 +340,6 @@ class AugDecDummySeeder extends Seeder
                 'updated_at' => $blockedAt,
             ]);
 
-            // Buat riwayat pesanan dibatalkan untuk customer ini
             for ($c = 0; $c < $bp['cancels']; $c++) {
                 $cancelTime = (clone $blockedAt)->subMinutes(($bp['cancels'] - $c) * 18);
                 $cancelCode = sprintf('ORD-FD26%04d', $orderIndex++);
@@ -361,7 +392,6 @@ class AugDecDummySeeder extends Seeder
             ];
         }
 
-        // Tambah beberapa log audit fraud tambahan (pembatalan, batas pesanan aktif, dan unblock oleh admin)
         $extraLogs = [
             [
                 'user_id' => null,
@@ -369,7 +399,7 @@ class AugDecDummySeeder extends Seeder
                 'action' => 'ACTIVE_ORDER_LIMIT_REACHED',
                 'table_name' => 'orders',
                 'record_id' => null,
-                'description' => 'Pelanggan dengan nomor 08999900028 mencoba membuat pesanan baru saat masih memiliki 3 pesanan belum dibayar.',
+                'description' => 'Pelanggan dengan nomor 08999900098 mencoba membuat pesanan baru saat masih memiliki 3 pesanan belum dibayar.',
                 'time' => Carbon::parse('2026-12-12 15:10:00', 'Asia/Jakarta'),
             ],
             [
@@ -378,7 +408,7 @@ class AugDecDummySeeder extends Seeder
                 'action' => 'ORDER_CANCELLED',
                 'table_name' => 'orders',
                 'record_id' => null,
-                'description' => 'Pembatalan berulang terdeteksi pada nomor 08999900027 (pembatalan ke-5 dalam 24 jam).',
+                'description' => 'Pembatalan berulang terdeteksi pada nomor 08999900097 (pembatalan ke-5 dalam 24 jam).',
                 'time' => Carbon::parse('2026-12-12 13:45:00', 'Asia/Jakarta'),
             ],
             [
@@ -387,7 +417,7 @@ class AugDecDummySeeder extends Seeder
                 'action' => 'CUSTOMER_UNBLOCKED',
                 'table_name' => 'customers',
                 'record_id' => null,
-                'description' => 'Admin membuka blokir pelanggan Aris Munandar (08999900027) setelah verifikasi di konter informasi.',
+                'description' => 'Admin membuka blokir pelanggan setelah verifikasi di konter informasi.',
                 'time' => Carbon::parse('2026-12-10 10:20:00', 'Asia/Jakarta'),
             ],
         ];
@@ -411,10 +441,10 @@ class AugDecDummySeeder extends Seeder
             DB::table('activity_logs')->insert($fraudLogEntries);
         }
 
-        // 5. Sinkronkan statistik customer
+        // 5. Sinkronkan statistik customer (untuk Segmentasi Pelanggan)
         DummyOrderSeeder::syncCustomerOrderStats();
 
-        // 5. Jalankan ETL harian untuk Agustus - Desember 2026
+        // 6. Jalankan ETL harian untuk Agustus - Desember 2026
         $this->command?->info('Menjalankan ETL harian (2026-08-01 s.d. 2026-12-13)...');
         Artisan::call('report:etl-daily', [
             '--from' => '2026-08-01',
@@ -422,6 +452,6 @@ class AugDecDummySeeder extends Seeder
         ]);
 
         $totalDummy = $orderIndex - 1;
-        $this->command?->info("Selesai! {$totalDummy} pesanan dummy (Agt-Des 2026) & 10 komplain siap digunakan.");
+        $this->command?->info("Selesai! {$totalDummy} pesanan (Agt-Des 2026) & 10 komplain siap digunakan.");
     }
 }
