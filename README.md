@@ -16,18 +16,18 @@
 ### 1. Modul Pelanggan (Penumpang & Pengunjung)
 - **Katalog Multi-Terminal & Zonasi Keamanan:** Eksplorasi menu dari 76 gerai F&B di Terminal 1 dan Terminal 2 dengan pemisahan otomatis area *Landside* (publik) dan *Airside* (ruang tunggu *boarding*).
 - **Keranjang Belanja Asinkronus (AJAX):** Penambahan dan penyesuaian porsi menu secara *real-time* tanpa memuat ulang halaman, dilengkapi validasi satu restoran per transaksi (*Single-Tenant Cart Guard*).
-- **Validasi Jadwal Penerbangan (*Boarding Guard*):** Memastikan sisa waktu menuju jam *boarding* mencukupi durasi penyiapan makanan ($\ge \max(15\text{ menit}, \text{waktu masak menu})$) untuk mencegah risiko tertinggal pesawat.
+- **Validasi Jadwal Penerbangan (*Boarding Guard*):** Memastikan sisa waktu menuju jam *boarding* mencukupi durasi penyiapan makanan (≥ max(15 menit, waktu masak menu)) untuk mencegah risiko tertinggal pesawat.
 - **Opsi Pengambilan Fleksibel:** Mendukung pengambilan mandiri di konter (*Self Pick-up*) maupun pengantaran oleh *porter* ke titik *Gate* keberangkatan dalam terminal dan zona keamanan yang sama.
 - **Pelacakan Status *Real-Time* & *E-Receipt*:** Pemantauan progres pesanan mulai dari pembayaran, proses masak di dapur, hingga siap diambil, lengkap dengan struk digital ber-QR Code.
 - **Pusat Bantuan & Tiket Komplain:** Pengajuan dan pelacakan status keluhan pesanan (`CMP-XXXXXX`) secara mandiri menggunakan kode pesanan atau nomor WhatsApp.
 
 ### 2. Modul Mitra Restoran (*Tenant Staff*)
-- **Manajemen Antrean Dapur *Real-Time*:** Pembaruan pesanan masuk secara otomatis (*live polling*) dengan urutan transisi status terkunci (*State Machine*: `menunggu` $\rightarrow$ `diproses` $\rightarrow$ `siap` $\rightarrow$ `selesai`).
+- **Manajemen Antrean Dapur *Real-Time*:** Pembaruan pesanan masuk secara otomatis (*live polling*) dengan urutan transisi status terkunci (*State Machine*: `menunggu` → `diproses` → `siap` → `selesai`).
 - **Katalog & Stok Harian Mandiri:** Pengelolaan ketersediaan menu, kuota stok porsi harian, estimasi waktu masak (*preparation time*), serta jam buka/tutup operasional gerai.
 - **Rekapitulasi & Riwayat Transaksi:** Pemantauan omset harian dan riwayat penyelesaian pesanan per gerai secara terisolasi (*Multi-Tenant Isolation*).
 
 ### 3. Modul Admin Operasional & Eksekutif Bandara (*Admin Ops*)
-- **Executive Dashboard (SIE):** Visualisasi *Key Performance Indicators (KPI)* utama bandara meliputi volume pesanan harian, rasio okupansi *tenant*, distribusi jam sibuk (*Peak Hours*), dan kepatuhan SLA ($\le 15$ menit) berbasis `Chart.js`.
+- **Executive Dashboard (SIE):** Visualisasi *Key Performance Indicators (KPI)* utama bandara meliputi volume pesanan harian, rasio okupansi *tenant*, distribusi jam sibuk (*Peak Hours*), dan kepatuhan SLA (≤ 15 menit) berbasis `Chart.js`.
 - **Analitik Multidimensi (*Drill-Down*) & Simulasi *What-If*:** Pembedahan data transaksi lintas dimensi serta kalkulator simulasi kapasitas dapur saat lonjakan trafik penumpang.
 - **Otomatisasi ETL & Ekspor Laporan:** Agregasi data harian otomatis ke tabel ringkasan (`daily_tenant_summaries`) serta ekspor laporan resmi ke format **PDF** dan **Excel (`.xls`)**.
 - **CRM, *Helpdesk* Komplain, & *Fraud Monitoring*:** Segmentasi loyalitas pelanggan, penanganan tiket keluhan, log audit aktivitas terpusat (`activity_logs`), serta deteksi otomatis pola pembatalan berulang (*spam order*).
@@ -93,7 +93,7 @@ php artisan migrate --seed
 
 *(Opsional)* Untuk menjalankan agregasi laporan ETL harian atau membatalkan pesanan kedaluwarsa secara manual:
 ```bash
-php artisan app:run-daily-etl
+php artisan report:etl-daily
 php artisan orders:cancel-expired
 ```
 
@@ -121,7 +121,7 @@ php artisan test
 ## Kontributor & Lisensi
 
 - **Tim Pengembang:**
-  - **Masyito Indi Kartika** (Program Studi Sistem Informasi)
-  - **Dhidan Fachriza Zakaria** (Program Studi Sistem Informasi)
+  - **Masyito Indi Kartika** (24082010172 — Program Studi Sistem Informasi)
+  - **Dhidan Fachriza Zakaria** (24082010219 — Program Studi Sistem Informasi)
 - **Mitra Proyek Magang:** PT Angkasa Pura Indonesia — Kantor Regional IV Bandar Udara Internasional Juanda Surabaya (*Airport Technology Department*)
 - **Lisensi:** Proyek ini dikembangkan untuk keperluan implementasi sistem dan akademik di lingkungan PT Angkasa Pura Indonesia. Berbasis kerangka kerja Laravel di bawah lisensi [MIT License](https://opensource.org/licenses/MIT).
